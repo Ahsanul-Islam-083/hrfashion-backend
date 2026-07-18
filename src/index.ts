@@ -1600,9 +1600,15 @@ app.get("/api/health", (req, res) => {
 
 const PORT = process.env.PORT || 8000;
 
-connectDB().then(async () => {
-  await ensureIndexes();
-  app.listen(PORT, () => {
-    console.log(`Server listening on port ${PORT}`);
-  });
-}).catch(console.error);
+if (process.env.VERCEL) {
+  connectDB().then(() => ensureIndexes()).catch(console.error);
+} else {
+  connectDB().then(async () => {
+    await ensureIndexes();
+    app.listen(PORT, () => {
+      console.log(`Server listening on port ${PORT}`);
+    });
+  }).catch(console.error);
+}
+
+export default app;
