@@ -1,4 +1,4 @@
-# HR Fashion — Backend API
+# HR Fashion — Backend
 
 Express + TypeScript REST API powering the HR Fashion platform: product catalog, job applications, AI chat/recommendations, and an AI-driven mock interview system.
 
