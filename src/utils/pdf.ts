@@ -1,26 +1,9 @@
-import pdf from "pdf-parse";
+import { extractText, getDocumentProxy } from "unpdf";
 
 export async function extractTextFromPdfUrl(url: string): Promise<string> {
-  try {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch PDF: ${response.statusText}`);
-    }
-    
-    const arrayBuffer = await response.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    
-    const data = await pdf(buffer);
-    
-    // Truncate to ~4000 characters to keep prompt sizes reasonable
-    let text = data.text || "";
-    if (text.length > 4000) {
-      text = text.substring(0, 4000) + "... [truncated]";
-    }
-    
-    return text;
-  } catch (err) {
-    console.error("Error extracting PDF text:", err);
-    return "Could not extract text from the provided resume.";
-  }
+  const res = await fetch(url);
+  const buffer = await res.arrayBuffer();
+  const pdf = await getDocumentProxy(new Uint8Array(buffer));
+  const { text } = await extractText(pdf, { mergePages: true });
+  return text.slice(0, 4000);
 }

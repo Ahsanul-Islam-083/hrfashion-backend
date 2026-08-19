@@ -27,6 +27,10 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
   }
 
   const token = authHeader.split(" ")[1];
+  if (!token) {
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
 
   try {
     const { payload } = await jwtVerify(token, JWKS, {

@@ -76,11 +76,11 @@ app.get("/api/products", async (req, res) => {
 
 app.get("/api/products/:id", async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
-    const product = await getProductsCollection().findOne({ _id: new ObjectId(req.params.id) });
+    const product = await getProductsCollection().findOne({ _id: new ObjectId(req.params.id as string) });
     if (!product) {
       res.status(404).json({ error: "Product not found" });
       return;
@@ -127,7 +127,7 @@ app.post("/api/products", requireAuth, requireAdmin, async (req, res) => {
 
 app.put("/api/products/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
@@ -137,7 +137,7 @@ app.put("/api/products/:id", requireAuth, requireAdmin, async (req, res) => {
     updateData.updatedAt = new Date();
 
     const result = await getProductsCollection().findOneAndUpdate(
-      { _id: new ObjectId(req.params.id) },
+      { _id: new ObjectId(req.params.id as string) },
       { $set: updateData },
       { returnDocument: "after" }
     );
@@ -156,12 +156,12 @@ app.put("/api/products/:id", requireAuth, requireAdmin, async (req, res) => {
 
 app.delete("/api/products/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
-    const result = await getProductsCollection().deleteOne({ _id: new ObjectId(req.params.id) });
+    const result = await getProductsCollection().deleteOne({ _id: new ObjectId(req.params.id as string) });
     if (result.deletedCount === 0) {
       res.status(404).json({ error: "Product not found" });
       return;
@@ -212,11 +212,11 @@ app.get("/api/careers", async (req, res) => {
 
 app.get("/api/careers/:id", async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
-    const job = await getJobsCollection().findOne({ _id: new ObjectId(req.params.id) });
+    const job = await getJobsCollection().findOne({ _id: new ObjectId(req.params.id as string) });
     if (!job) {
       res.status(404).json({ error: "Job not found" });
       return;
@@ -263,7 +263,7 @@ app.post("/api/careers", requireAuth, requireAdmin, async (req, res) => {
 
 app.put("/api/careers/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
@@ -273,7 +273,7 @@ app.put("/api/careers/:id", requireAuth, requireAdmin, async (req, res) => {
     updateData.updatedAt = new Date();
 
     const result = await getJobsCollection().findOneAndUpdate(
-      { _id: new ObjectId(req.params.id) },
+      { _id: new ObjectId(req.params.id as string) },
       { $set: updateData },
       { returnDocument: "after" }
     );
@@ -292,12 +292,12 @@ app.put("/api/careers/:id", requireAuth, requireAdmin, async (req, res) => {
 
 app.delete("/api/careers/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
-    const result = await getJobsCollection().deleteOne({ _id: new ObjectId(req.params.id) });
+    const result = await getJobsCollection().deleteOne({ _id: new ObjectId(req.params.id as string) });
     if (result.deletedCount === 0) {
       res.status(404).json({ error: "Job not found" });
       return;
@@ -316,7 +316,7 @@ app.post("/api/applications", requireAuth, async (req, res) => {
   try {
     const { jobId, applicantName, email, phone, resumeUrl, coverLetter } = req.body;
 
-    if (req.user.role === "admin") {
+    if (req.user!.role === "admin") {
       res.status(403).json({ error: "Admins cannot apply to jobs" });
       return;
     }
@@ -429,13 +429,13 @@ app.put("/api/applications/:id/status", requireAuth, requireAdmin, async (req, r
       return;
     }
 
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
     const result = await getApplicationsCollection().findOneAndUpdate(
-      { _id: new ObjectId(req.params.id) },
+      { _id: new ObjectId(req.params.id as string) },
       { $set: { status, reviewedAt: new Date() } },
       { returnDocument: "after" }
     );
@@ -483,7 +483,7 @@ app.post("/api/wishlist", requireAuth, async (req, res) => {
   try {
     const { productId } = req.body;
     
-    if (!productId || !ObjectId.isValid(productId)) {
+    if (!productId || !ObjectId.isValid(productId as string)) {
       res.status(400).json({ error: "Invalid or missing productId" });
       return;
     }
@@ -522,7 +522,7 @@ app.delete("/api/wishlist/:productId", requireAuth, async (req, res) => {
   try {
     const { productId } = req.params;
 
-    if (!ObjectId.isValid(productId)) {
+    if (!ObjectId.isValid(productId as string)) {
       res.status(400).json({ error: "Invalid productId format" });
       return;
     }
@@ -593,7 +593,7 @@ app.put("/api/users/:id/role", requireAuth, requireAdmin, async (req, res) => {
     const usersCollection = getDb().collection("user");
     // Better Auth might store id in _id or id depending on adapter version, check both
     const result = await usersCollection.findOneAndUpdate(
-      { $or: [{ id: req.params.id }, { _id: req.params.id }] },
+      { $or: [{ id: req.params.id as string }, { _id: req.params.id as any }] },
       { $set: { role } },
       { returnDocument: "after", projection: { _id: 1, id: 1, name: 1, email: 1, role: 1, image: 1, createdAt: 1 } }
     );
@@ -620,7 +620,7 @@ app.delete("/api/users/:id", requireAuth, requireAdmin, async (req, res) => {
     }
 
     const usersCollection = getDb().collection("user");
-    const result = await usersCollection.deleteOne({ $or: [{ id: req.params.id }, { _id: req.params.id }] });
+    const result = await usersCollection.deleteOne({ $or: [{ id: req.params.id as string }, { _id: req.params.id as any }] });
 
     if (result.deletedCount === 0) {
       res.status(404).json({ error: "User not found" });
@@ -752,16 +752,16 @@ app.post("/api/products/:productId/reviews", requireAuth, async (req, res) => {
 
     const fullUser = await getDb().collection("user").findOne({ 
       $or: [
-        { id: user.id }, 
-        { _id: ObjectId.isValid(user.id) ? new ObjectId(user.id) : user.id }
+        { id: user!.id }, 
+        { _id: (ObjectId.isValid(user!.id) ? new ObjectId(user!.id) : user!.id) as any }
       ] 
     });
 
     const newReview: Review = {
-      productId,
-      userId: user.id,
-      userName: fullUser?.name || user.name || "User",
-      userImage: fullUser?.image || user.image || undefined,
+      productId: productId as string,
+      userId: user!.id,
+      userName: fullUser?.name || (user as any).name || "User",
+      userImage: fullUser?.image || (user as any).image || undefined,
       content,
       rating: parentId ? undefined : rating,
       parentId: parentId || null,
@@ -778,9 +778,9 @@ app.post("/api/products/:productId/reviews", requireAuth, async (req, res) => {
         .toArray();
       const avgRating =
         allTopLevel.reduce((acc, r) => acc + (r.rating || 0), 0) / allTopLevel.length;
-      if (ObjectId.isValid(productId)) {
+      if (ObjectId.isValid(productId as string)) {
         await getProductsCollection().updateOne(
-          { _id: new ObjectId(productId) },
+          { _id: new ObjectId(productId as string) },
           { $set: { rating: avgRating } }
         );
       }
@@ -800,20 +800,20 @@ app.patch("/api/reviews/:id", requireAuth, async (req, res) => {
     // @ts-ignore
     const user = req.user;
 
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
     const reviewsCollection = getReviewsCollection();
-    const review = await reviewsCollection.findOne({ _id: new ObjectId(id) });
+    const review = await reviewsCollection.findOne({ _id: new ObjectId(id as string) });
 
     if (!review) {
       res.status(404).json({ error: "Review not found" });
       return;
     }
 
-    if (review.userId !== user.id && user.role !== "admin") {
+    if (review.userId !== user!.id && user!.role !== "admin") {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
@@ -825,7 +825,7 @@ app.patch("/api/reviews/:id", requireAuth, async (req, res) => {
     (updateData as any).updatedAt = new Date();
 
     const updated = await reviewsCollection.findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: new ObjectId(id as string) },
       { $set: updateData },
       { returnDocument: "after" }
     );
@@ -857,13 +857,13 @@ app.put("/api/reviews/:id/like", requireAuth, async (req, res) => {
     // @ts-ignore
     const userId = req.user.id;
 
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
     const reviewsCollection = getReviewsCollection();
-    const review = await reviewsCollection.findOne({ _id: new ObjectId(id) });
+    const review = await reviewsCollection.findOne({ _id: new ObjectId(id as string) });
     if (!review) {
       res.status(404).json({ error: "Review not found" });
       return;
@@ -873,7 +873,7 @@ app.put("/api/reviews/:id/like", requireAuth, async (req, res) => {
     const updateQuery = isLiked ? { $pull: { likes: userId } } as any : { $addToSet: { likes: userId } } as any;
 
     const updated = await reviewsCollection.findOneAndUpdate(
-      { _id: new ObjectId(id) },
+      { _id: new ObjectId(id as string) },
       updateQuery,
       { returnDocument: "after" }
     );
@@ -891,25 +891,25 @@ app.delete("/api/reviews/:id", requireAuth, async (req, res) => {
     // @ts-ignore
     const user = req.user;
 
-    if (!ObjectId.isValid(id)) {
+    if (!ObjectId.isValid(id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
     const reviewsCollection = getReviewsCollection();
-    const review = await reviewsCollection.findOne({ _id: new ObjectId(id) });
+    const review = await reviewsCollection.findOne({ _id: new ObjectId(id as string) });
     
     if (!review) {
       res.status(404).json({ error: "Review not found" });
       return;
     }
 
-    if (review.userId !== user.id && user.role !== "admin") {
+    if (review.userId !== user!.id && user!.role !== "admin") {
       res.status(403).json({ error: "Unauthorized" });
       return;
     }
 
-    await reviewsCollection.deleteOne({ _id: new ObjectId(id) });
+    await reviewsCollection.deleteOne({ _id: new ObjectId(id as string) });
     await reviewsCollection.deleteMany({ parentId: id });
 
     if (review.parentId === null) {
@@ -975,7 +975,7 @@ app.post("/api/team", requireAuth, requireAdmin, async (req, res) => {
 
 app.put("/api/team/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
@@ -985,7 +985,7 @@ app.put("/api/team/:id", requireAuth, requireAdmin, async (req, res) => {
     updateData.updatedAt = new Date();
 
     const result = await getTeamCollection().findOneAndUpdate(
-      { _id: new ObjectId(req.params.id) },
+      { _id: new ObjectId(req.params.id as string) },
       { $set: updateData },
       { returnDocument: "after" }
     );
@@ -1004,12 +1004,12 @@ app.put("/api/team/:id", requireAuth, requireAdmin, async (req, res) => {
 
 app.delete("/api/team/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
-    const result = await getTeamCollection().deleteOne({ _id: new ObjectId(req.params.id) });
+    const result = await getTeamCollection().deleteOne({ _id: new ObjectId(req.params.id as string) });
 
     if (result.deletedCount === 0) {
       res.status(404).json({ error: "Team member not found" });
@@ -1063,7 +1063,7 @@ app.post("/api/services", requireAuth, requireAdmin, async (req, res) => {
 
 app.put("/api/services/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
@@ -1073,7 +1073,7 @@ app.put("/api/services/:id", requireAuth, requireAdmin, async (req, res) => {
     updateData.updatedAt = new Date();
 
     const result = await getServicesCollection().findOneAndUpdate(
-      { _id: new ObjectId(req.params.id) },
+      { _id: new ObjectId(req.params.id as string) },
       { $set: updateData },
       { returnDocument: "after" }
     );
@@ -1092,12 +1092,12 @@ app.put("/api/services/:id", requireAuth, requireAdmin, async (req, res) => {
 
 app.delete("/api/services/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid ID format" });
       return;
     }
 
-    const result = await getServicesCollection().deleteOne({ _id: new ObjectId(req.params.id) });
+    const result = await getServicesCollection().deleteOne({ _id: new ObjectId(req.params.id as string) });
     if (result.deletedCount === 0) {
       res.status(404).json({ error: "Service not found" });
       return;
@@ -1253,7 +1253,7 @@ app.post("/api/interviews/generate", requireAuth, async (req, res) => {
     // @ts-ignore
     const userId = req.user.id;
 
-    if (!applicationId || !ObjectId.isValid(applicationId)) {
+    if (!applicationId || !ObjectId.isValid(applicationId as string)) {
       res.status(400).json({ error: "Invalid applicationId" });
       return;
     }
@@ -1350,13 +1350,13 @@ app.post("/api/interviews/:id/submit", requireAuth, async (req, res) => {
     // @ts-ignore
     const userId = req.user.id;
 
-    if (!ObjectId.isValid(req.params.id)) {
+    if (!ObjectId.isValid(req.params.id as string)) {
       res.status(400).json({ error: "Invalid interview ID" });
       return;
     }
 
     const interviews = getInterviewsCollection();
-    const interview = await interviews.findOne({ _id: new ObjectId(req.params.id), userId, status: "in_progress" });
+    const interview = await interviews.findOne({ _id: new ObjectId(req.params.id as string), userId, status: "in_progress" });
 
     if (!interview) {
       res.status(404).json({ error: "Interview not found, unauthorized, or already completed" });
@@ -1436,7 +1436,7 @@ app.get("/api/interviews/application/:applicationId", requireAuth, async (req, r
     // @ts-ignore
     const userId = req.user.id;
 
-    if (!ObjectId.isValid(applicationId)) {
+    if (!ObjectId.isValid(applicationId as string)) {
       res.status(400).json({ error: "Invalid applicationId" });
       return;
     }
