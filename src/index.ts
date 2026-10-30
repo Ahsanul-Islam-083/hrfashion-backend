@@ -340,6 +340,21 @@ app.post("/api/applications", requireAuth, async (req, res) => {
     // @ts-ignore
     const userId = req.user.id;
 
+    if (process.env.CAREER_APPLY_LIMITATION_FOR_SAME_USER === "true") {
+      const oneMonthAgo = new Date();
+      oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+      const recentApplication = await getApplicationsCollection().findOne({
+        userId,
+        jobId,
+        appliedAt: { $gte: oneMonthAgo },
+      });
+
+      if (recentApplication) {
+        res.status(429).json({ error: "You have already applied for this career within the last month." });
+        return;
+      }
+    }
+
     const newApplication: Application = {
       jobId,
       userId,
