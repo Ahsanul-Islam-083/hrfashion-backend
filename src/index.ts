@@ -27,7 +27,7 @@ app.use(express.json());
 
 app.get("/api/products", async (req, res) => {
   try {
-    const { search, category, minPrice, maxPrice, sort, featured } = req.query;
+    const { search, category, minPrice, maxPrice, sort, sortBy, sortOrder, featured } = req.query;
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 12;
 
@@ -48,8 +48,11 @@ app.get("/api/products", async (req, res) => {
       query.featured = true;
     }
 
-    const sortOption: any = {};
-    if (sort === "price-asc") sortOption.price = 1;
+    const sortOption: Record<string, 1 | -1> = {};
+    const validSortFields = ["createdAt", "title", "price", "stock", "rating"];
+    if (typeof sortBy === "string" && validSortFields.includes(sortBy)) {
+      sortOption[sortBy] = sortOrder === "asc" ? 1 : -1;
+    } else if (sort === "price-asc") sortOption.price = 1;
     else if (sort === "price-desc") sortOption.price = -1;
     else if (sort === "rating") sortOption.rating = -1;
     else sortOption.createdAt = -1; // newest by default
