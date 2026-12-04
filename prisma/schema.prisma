@@ -1,14 +1,16 @@
-// Prisma schema for the HR Fashion backend MongoDB database.
-// Derived from src/types/index.ts, src/models/collections.ts and src/utils/indexes.ts.
-// NOTE: This schema is additive documentation/typed access — the runtime still uses
-// the native MongoDB driver. No fields are removed from the database by this schema
-// (MongoDB is schemaless, so Prisma only maps the fields declared below).
+// Prisma schema for the HR Fashion MongoDB database.
+// Source of truth for field names: src/types/index.ts, src/models/collections.ts,
+// src/utils/indexes.ts, and Better Auth collections used by hrfashion-frontend.
 //
-// MONGODB_URI must point at the database (include the database name in the URI,
-// e.g. mongodb+srv://.../hr-fashion) — Prisma does not use the DATABASE_NAME env var.
+// Runtime still uses the native MongoDB driver in src/index.ts — this file is a
+// typed map of existing documents. Do not apply a Prisma migration against Atlas
+// unless you intend to; MongoDB is schemaless and extra Better Auth fields can
+// sit unmapped.
 //
-// `user` is owned by better-auth in the frontend app; only the fields the backend
-// reads/writes are mapped here. Other better-auth columns simply stay unmapped.
+// MONGODB_URI must include the database name (Prisma does not read DATABASE_NAME).
+//
+// Foreign keys (jobId, userId, productId, applicationId, parentId, postedBy) are
+// stored as STRING hex / Better Auth ids by the Express app, not BSON ObjectId.
 
 generator client {
   provider = "prisma-client-js"
@@ -19,22 +21,94 @@ datasource db {
   url      = env("MONGODB_URI")
 }
 
-// ---- owner of the domain collections (better-auth) ----
+// =============================================================================
+// Better Auth (owned by hrfashion-frontend)
+// Collections: user, session, account, verification, jwks
+// =============================================================================
 
+enum UserRole {
+  user
+  admin
+}
+
+/// Application user. JWT `sub` is Better Auth `id` (authId), not always `_id`.
+/// Backend user APIs query `{ id }` or `{ _id }`. Extra Better Auth columns stay unmapped.
 model User {
-  id           String    @id @default(auto()) @map("_id") @db.ObjectId
-  name         String?
-  email        String    @unique
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  authId        String?   @unique @map("id")
+  name          String?
+  email         String    @unique
   emailVerified Boolean?
-  image        String?
-  role         String    @default("user")
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  image         String?
+  role          UserRole  @default(user)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@map("user")
 }
 
-// ---- products ----
+model Session {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  authId    String?  @unique @map("id")
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id @default(auto()) @map("_id") @db.ObjectId
+  authId                String?   @unique @map("id")
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  authId     String?  @unique @map("id")
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+/// JWT plugin keypair (frontend scripts/clear-jwks.ts). Encrypted with BETTER_AUTH_SECRET.
+model Jwks {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  publicKey  String
+  privateKey String
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime?
+
+  @@map("jwks")
+}
+
+// =============================================================================
+// Domain collections (Express API)
+// =============================================================================
 
 model Product {
   id               String   @id @default(auto()) @map("_id") @db.ObjectId
@@ -45,7 +119,7 @@ model Product {
   category         String
   images           String[]
   stock            Int
-  rating           Float
+  rating           Float    @default(0)
   sizes            String[]
   colors           String[]
   featured         Boolean  @default(false)
@@ -56,8 +130,6 @@ model Product {
   @@index([featured])
   @@map("products")
 }
-
-// ---- careers (collection: jobs) ----
 
 enum JobType {
   FULL_TIME  @map("full-time")
@@ -71,6 +143,7 @@ enum JobStatus {
   closed
 }
 
+/// Collection name is `jobs`; HTTP routes are /api/careers.
 model Job {
   id           String    @id @default(auto()) @map("_id") @db.ObjectId
   title        String
@@ -85,10 +158,9 @@ model Job {
   updatedAt    DateTime  @updatedAt
 
   @@index([status])
+  @@index([department])
   @@map("jobs")
 }
-
-// ---- applications ----
 
 enum ApplicationStatus {
   pending
@@ -98,8 +170,8 @@ enum ApplicationStatus {
 
 model Application {
   id            String            @id @default(auto()) @map("_id") @db.ObjectId
-  jobId         String            @db.ObjectId
-  userId        String            @db.ObjectId
+  jobId         String
+  userId        String
   applicantName String
   email         String
   phone         String
@@ -116,38 +188,32 @@ model Application {
   @@map("applications")
 }
 
-// ---- wishlist ----
-
 model Wishlist {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String   @db.ObjectId
-  productId String   @db.ObjectId
+  userId    String
+  productId String
   addedAt   DateTime @default(now())
 
   @@unique([userId, productId])
   @@map("wishlist")
 }
 
-// ---- reviews ----
-
 model Review {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  productId String   @db.ObjectId
-  userId    String   @db.ObjectId
+  productId String
+  userId    String
   userName  String
   userImage String?
   content   String
   rating    Float?
-  parentId  String?  @db.ObjectId // null = top-level review; non-null = reply
-  likes     String[] // userIds of users who liked it
+  parentId  String? // null = top-level; hex string of parent _id = reply
+  likes     String[] // Better Auth user ids that liked the review
   createdAt DateTime @default(now())
 
   @@index([productId])
   @@index([parentId])
   @@map("reviews")
 }
-
-// ---- services and team (display-sorted via `order`) ----
 
 model Service {
   id          String   @id @default(auto()) @map("_id") @db.ObjectId
@@ -174,8 +240,6 @@ model TeamMember {
   @@map("team")
 }
 
-// ---- interviews (one per application — unique applicationId index) ----
-
 enum InterviewCategory {
   interpersonal
   skill
@@ -188,7 +252,6 @@ enum InterviewStatus {
 }
 
 type InterviewQuestion {
-  // plain field — `@id` is not allowed inside embedded types
   id       String
   question String
   category InterviewCategory
@@ -200,23 +263,21 @@ type InterviewAnswer {
 }
 
 model Interview {
-  id            String             @id @default(auto()) @map("_id") @db.ObjectId
-  applicationId String             @unique @db.ObjectId
-  jobId         String             @db.ObjectId
-  userId        String             @db.ObjectId
+  id            String              @id @default(auto()) @map("_id") @db.ObjectId
+  applicationId String              @unique
+  jobId         String
+  userId        String
   questions     InterviewQuestion[]
   answers       InterviewAnswer[]
-  status        InterviewStatus    @default(pending)
+  status        InterviewStatus     @default(pending)
   score         Float?
   feedback      String?
-  createdAt     DateTime           @default(now())
+  createdAt     DateTime            @default(now())
   completedAt   DateTime?
 
   @@index([userId])
   @@map("interviews")
 }
-
-// ---- AI assistant chat (collection: chat_messages) ----
 
 enum ChatRole {
   user
@@ -225,7 +286,7 @@ enum ChatRole {
 
 model ChatMessage {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String   @db.ObjectId
+  userId    String
   sessionId String
   role      ChatRole
   content   String
