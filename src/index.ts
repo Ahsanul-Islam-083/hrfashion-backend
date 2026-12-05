@@ -27,7 +27,7 @@ app.use(express.json());
 
 app.get("/api/products", async (req, res) => {
   try {
-    const { search, category, minPrice, maxPrice, sort, featured } = req.query;
+    const { search, category, minPrice, maxPrice, sort, sortBy, sortOrder, featured } = req.query;
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 12;
 
@@ -48,8 +48,11 @@ app.get("/api/products", async (req, res) => {
       query.featured = true;
     }
 
-    const sortOption: any = {};
-    if (sort === "price-asc") sortOption.price = 1;
+    const sortOption: Record<string, 1 | -1> = {};
+    const validSortFields = ["createdAt", "title", "price", "stock", "rating"];
+    if (typeof sortBy === "string" && validSortFields.includes(sortBy)) {
+      sortOption[sortBy] = sortOrder === "asc" ? 1 : -1;
+    } else if (sort === "price-asc") sortOption.price = 1;
     else if (sort === "price-desc") sortOption.price = -1;
     else if (sort === "rating") sortOption.rating = -1;
     else sortOption.createdAt = -1; // newest by default
@@ -339,6 +342,21 @@ app.post("/api/applications", requireAuth, async (req, res) => {
 
     // @ts-ignore
     const userId = req.user.id;
+
+    if (process.env.CAREER_APPLY_LIMITATION_FOR_SAME_USER === "true") {
+      const oneMonthAgo = new Date();
+      oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+      const recentApplication = await getApplicationsCollection().findOne({
+        userId,
+        jobId,
+        appliedAt: { $gte: oneMonthAgo },
+      });
+
+      if (recentApplication) {
+        res.status(429).json({ error: "You have already applied for this career within the last month." });
+        return;
+      }
+    }
 
     const newApplication: Application = {
       jobId,
@@ -1186,7 +1204,9 @@ app.post("/api/ai/chat", requireAuth, async (req, res) => {
       }
     }
 
-    if (modelContent?.tool_calls && modelContent.tool_calls.length > 0) {
+    let toolRound = 0;
+    while (modelContent?.tool_calls && modelContent.tool_calls.length > 0 && toolRound < 3) {
+      toolRound += 1;
       history.push(modelContent); // Push the assistant's tool_calls message
 
       for (const toolCall of modelContent.tool_calls) {
@@ -1194,7 +1214,7 @@ app.post("/api/ai/chat", requireAuth, async (req, res) => {
         const { name, arguments: argsJson } = toolCall.function;
         let args = {};
         try { args = JSON.parse(argsJson); } catch (e) {}
-        
+
         const toolResult = await executeTool(name, args);
 
         history.push({
@@ -1204,11 +1224,12 @@ app.post("/api/ai/chat", requireAuth, async (req, res) => {
         });
       }
 
+      const allowMoreTools = toolRound < 3;
       try {
-        modelContent = await askAI(SYSTEM_PROMPT, history);
+        modelContent = await askAI(SYSTEM_PROMPT, history, allowMoreTools);
       } catch (e: any) {
         if (e.message?.includes("tool_use_failed")) {
-          console.warn("Groq tool_use_failed error encountered on second pass. Retrying without tools.");
+          console.warn("Groq tool_use_failed error encountered on follow-up pass. Retrying without tools.");
           modelContent = await askAI(SYSTEM_PROMPT, history, false);
         } else {
           throw e;
@@ -1333,11 +1354,68 @@ No markdown formatting, no extra text.`;
       status: "in_progress",
       score: null,
       feedback: null,
+      securityEvents: [],
       createdAt: new Date(),
     };
 
     const result = await interviews.insertOne(newInterview as any);
     res.json({ ...newInterview, _id: result.insertedId });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Best-effort client-side monitoring only. Browsers cannot reliably detect all
+// screenshots or screen recordings, so these events must never be treated as proof.
+app.post("/api/interviews/:id/security-events", requireAuth, async (req, res) => {
+  try {
+    const { eventType } = req.body;
+    // @ts-ignore
+    const userId = req.user.id;
+    const allowedEventTypes = ["screenshot_shortcut", "window_blur", "visibility_hidden"];
+
+    if (!ObjectId.isValid(req.params.id as string)) {
+      res.status(400).json({ error: "Invalid interview ID" });
+      return;
+    }
+    if (!allowedEventTypes.includes(eventType)) {
+      res.status(400).json({ error: "Invalid security event type" });
+      return;
+    }
+
+    const interviews = getInterviewsCollection();
+    const interview = await interviews.findOne({
+      _id: new ObjectId(req.params.id as string),
+      userId,
+      status: "in_progress",
+    });
+    if (!interview) {
+      res.status(404).json({ error: "Interview not found, unauthorized, or already completed" });
+      return;
+    }
+
+    const now = new Date();
+    const existing = interview.securityEvents?.find(event => event.type === eventType);
+    // Suppress repeated browser events and held keys; the client also debounces them.
+    if (existing && now.getTime() - new Date(existing.lastDetectedAt).getTime() < 5000) {
+      res.json({ recorded: false, event: existing });
+      return;
+    }
+
+    if (existing) {
+      await interviews.updateOne(
+        { _id: interview._id, "securityEvents.type": eventType },
+        { $set: { "securityEvents.$.lastDetectedAt": now }, $inc: { "securityEvents.$.attemptCount": 1 } }
+      );
+    } else {
+      await interviews.updateOne(
+        { _id: interview._id },
+        { $push: { securityEvents: { type: eventType, firstDetectedAt: now, lastDetectedAt: now, attemptCount: 1 } } }
+      );
+    }
+
+    res.status(201).json({ recorded: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Internal server error" });

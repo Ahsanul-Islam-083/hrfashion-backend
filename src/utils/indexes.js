@@ -20,6 +20,7 @@ export const ensureIndexes = async () => {
     const interviews = getInterviewsCollection();
     await interviews.createIndex({ applicationId: 1 }, { unique: true });
     await interviews.createIndex({ userId: 1 });
+    await interviews.createIndex({ "securityEvents.lastDetectedAt": -1 });
     console.log("MongoDB indexes ensured");
 };
 //# sourceMappingURL=indexes.js.map
