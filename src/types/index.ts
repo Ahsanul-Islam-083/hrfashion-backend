@@ -63,8 +63,18 @@ export interface Interview {
   status: "pending" | "in_progress" | "completed";
   score: number | null;
   feedback: string | null;
+  securityEvents?: InterviewSecurityEvent[];
   createdAt: Date;
   completedAt?: Date;
+}
+
+export type InterviewSecurityEventType = "screenshot_shortcut" | "window_blur" | "visibility_hidden";
+
+export interface InterviewSecurityEvent {
+  type: InterviewSecurityEventType;
+  firstDetectedAt: Date;
+  lastDetectedAt: Date;
+  attemptCount: number;
 }
 
 export interface WishlistItem {
