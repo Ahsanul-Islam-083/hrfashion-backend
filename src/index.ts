@@ -177,6 +177,27 @@ app.delete("/api/products/:id", requireAuth, requireAdmin, async (req, res) => {
   }
 });
 
+const MIN_ALLOWED_AGE = 14;
+const MAX_ALLOWED_AGE = 70;
+
+function parseAgeRange(minRaw: unknown, maxRaw: unknown): { ageMin: number; ageMax: number } | { error: string } {
+  if (minRaw === undefined || minRaw === null || minRaw === "" || maxRaw === undefined || maxRaw === null || maxRaw === "") {
+    return { error: "Both minimum and maximum age are required" };
+  }
+  const ageMin = Number(minRaw);
+  const ageMax = Number(maxRaw);
+  if (!Number.isInteger(ageMin) || !Number.isInteger(ageMax)) {
+    return { error: "Age range must be whole numbers" };
+  }
+  if (ageMin < MIN_ALLOWED_AGE || ageMax > MAX_ALLOWED_AGE) {
+    return { error: `Age range must be between ${MIN_ALLOWED_AGE} and ${MAX_ALLOWED_AGE}` };
+  }
+  if (ageMin > ageMax) {
+    return { error: "Minimum age cannot be greater than maximum age" };
+  }
+  return { ageMin, ageMax };
+}
+
 // ---- Careers ----
 
 app.get("/api/careers", async (req, res) => {
@@ -233,10 +254,16 @@ app.get("/api/careers/:id", async (req, res) => {
 
 app.post("/api/careers", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { title, department, location, type, description, requirements } = req.body;
+    const { title, department, location, type, description, requirements, ageMin, ageMax } = req.body;
 
     if (!title || !department || !location || !type || !description || !requirements) {
       res.status(400).json({ error: "Missing required fields" });
+      return;
+    }
+
+    const range = parseAgeRange(ageMin, ageMax);
+    if ("error" in range) {
+      res.status(400).json({ error: range.error });
       return;
     }
 
@@ -250,6 +277,8 @@ app.post("/api/careers", requireAuth, requireAdmin, async (req, res) => {
       type,
       description,
       requirements,
+      ageMin: range.ageMin,
+      ageMax: range.ageMax,
       status: "open",
       postedBy: userId,
       createdAt: new Date(),
@@ -274,6 +303,16 @@ app.put("/api/careers/:id", requireAuth, requireAdmin, async (req, res) => {
     const updateData = { ...req.body };
     delete updateData._id;
     updateData.updatedAt = new Date();
+
+    if (req.body.ageMin !== undefined || req.body.ageMax !== undefined) {
+      const range = parseAgeRange(req.body.ageMin, req.body.ageMax);
+      if ("error" in range) {
+        res.status(400).json({ error: range.error });
+        return;
+      }
+      updateData.ageMin = range.ageMin;
+      updateData.ageMax = range.ageMax;
+    }
 
     const result = await getJobsCollection().findOneAndUpdate(
       { _id: new ObjectId(req.params.id as string) },
@@ -317,7 +356,7 @@ app.delete("/api/careers/:id", requireAuth, requireAdmin, async (req, res) => {
 
 app.post("/api/applications", requireAuth, async (req, res) => {
   try {
-    const { jobId, applicantName, email, phone, resumeUrl, coverLetter } = req.body;
+    const { jobId, applicantName, email, phone, resumeUrl, coverLetter, applicantAge } = req.body;
 
     if (req.user!.role === "admin") {
       res.status(403).json({ error: "Admins cannot apply to jobs" });
@@ -329,6 +368,12 @@ app.post("/api/applications", requireAuth, async (req, res) => {
       return;
     }
 
+    const age = Number(applicantAge);
+    if (!Number.isInteger(age) || age < MIN_ALLOWED_AGE || age > 100) {
+      res.status(400).json({ error: "Please enter a valid age" });
+      return;
+    }
+
     if (!ObjectId.isValid(jobId)) {
       res.status(400).json({ error: "Invalid Job ID format" });
       return;
@@ -337,6 +382,11 @@ app.post("/api/applications", requireAuth, async (req, res) => {
     const job = await getJobsCollection().findOne({ _id: new ObjectId(jobId) });
     if (!job) {
       res.status(404).json({ error: "Job not found" });
+      return;
+    }
+
+    if (typeof job.ageMin === "number" && typeof job.ageMax === "number" && (age < job.ageMin || age > job.ageMax)) {
+      res.status(400).json({ error: `This role is open to applicants aged ${job.ageMin} to ${job.ageMax}. Your age (${age}) is outside this range.` });
       return;
     }
 
@@ -364,6 +414,7 @@ app.post("/api/applications", requireAuth, async (req, res) => {
       applicantName,
       email,
       phone,
+      applicantAge: age,
       resumeUrl,
       coverLetter,
       status: "pending",
